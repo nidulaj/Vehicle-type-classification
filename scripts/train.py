@@ -58,6 +58,12 @@ def parse_args(args: Optional[List[str]] = None):
         help="Directory to save model checkpoints. Overrides config.",
     )
     parser.add_argument(
+        "--stage2-learning-rate",
+        type=float,
+        default=None,
+        help="Learning rate for Stage 2 fine-tuning.",
+)
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate configuration and construct model architecture without fitting.",
@@ -117,6 +123,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     logger.info("Initializing vehicle classification training CLI...")
 
     config = load_config(args.config) if args.config else load_config()
+
+    if args.stage2_learning_rate is not None:
+        config.training.stage2.learning_rate = args.stage2_learning_rate
 
     # Override tracking configuration if --no-tracking flag is passed
     if args.no_tracking:
