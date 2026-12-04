@@ -1,5 +1,6 @@
-/data/*
-!/data/*.dvc
+/data/classification-dataset/
+/data/test-video/
+/data/numberplate-dataset/
 
 /Dataset/
 /outputs/
