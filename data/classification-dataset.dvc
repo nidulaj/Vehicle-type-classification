@@ -1,0 +1,6 @@
+outs:
+- md5: 7a42be1d79bbabbe8e6d2e3c76124789.dir
+  size: 506829145
+  nfiles: 4326
+  hash: md5
+  path: classification-dataset
