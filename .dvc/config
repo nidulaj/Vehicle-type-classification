@@ -1,4 +1,1 @@
-[core]
-    remote = local_store
-['remote "local_store"']
-    url = C:\Users\Nidula\dvc-storage\vehicle-classification
+
