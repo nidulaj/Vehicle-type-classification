@@ -38,6 +38,7 @@ matplotlib==3.10.9
 # Runtime Dependencies - MLOps & Experiment Tracking
 # ==============================================================================
 mlflow==3.16.0
+dvc==3.67.1
 
 # ==============================================================================
 # Development & Testing Dependencies
