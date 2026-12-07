@@ -5,4 +5,6 @@
 __pycache__/
 venv/
 mlruns/
-outputs/
+outputs/*
+!outputs/evaluation/
+!outputs/evaluation/**
