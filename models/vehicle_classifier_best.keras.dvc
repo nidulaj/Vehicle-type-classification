@@ -1,5 +1,0 @@
-outs:
-- md5: 87dcb2ad2ca7a3312eb5a843bb5cceee
-  size: 23878978
-  hash: md5
-  path: vehicle_classifier_best.keras
