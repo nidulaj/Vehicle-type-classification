@@ -1,4 +1,6 @@
-/data/
+/data/classification-dataset/
+/data/test-video/
+/data/numberplate-dataset/
 
 /Dataset/
 /outputs/
@@ -19,3 +21,4 @@ mlflow.db
 mlflow.db-journal
 mlflow.db-wal
 mlflow.db-shm
+/yolov8n.pt
