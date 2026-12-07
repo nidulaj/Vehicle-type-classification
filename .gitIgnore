@@ -21,3 +21,4 @@ mlflow.db
 mlflow.db-journal
 mlflow.db-wal
 mlflow.db-shm
+/yolov8n.pt
