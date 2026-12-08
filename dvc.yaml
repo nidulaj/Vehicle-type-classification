@@ -1,0 +1,40 @@
+stages:
+  train:
+    cmd: .\venv\Scripts\python.exe scripts/train.py
+    deps:
+    - data/classification-dataset
+    - scripts/train.py
+    - src/config/schema.py
+    - src/data/data_loader.py
+    - src/data/preprocessor.py
+    - src/models/architecture.py
+    - src/tracking/tracker.py
+    - src/training/trainer.py
+    - src/utils/path_helpers.py
+    params:
+    - configs/config.yaml:
+      - classifier.num_classes
+      - data
+      - training
+    outs:
+    - models/vehicle_classifier_best.keras
+    - models/vehicle_mobilenetv2_stage2.keras
+  evaluate:
+    cmd: .\venv\Scripts\python.exe scripts/evaluate.py --model-path models/vehicle_classifier_best.keras --output-dir outputs/evaluation
+    deps:
+    - data/classification-dataset
+    - models/vehicle_classifier_best.keras
+    - scripts/evaluate.py
+    - src/config/schema.py
+    - src/data/data_loader.py
+    - src/data/preprocessor.py
+    - src/evaluation/evaluator.py
+    - src/utils/path_helpers.py
+    params:
+    - configs/config.yaml:
+      - classifier.class_names
+      - data
+    outs:
+    - outputs/evaluation/confusion_matrix.png
+    metrics:
+    - outputs/evaluation/metrics.json

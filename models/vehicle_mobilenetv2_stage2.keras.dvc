@@ -1,5 +1,0 @@
-outs:
-- md5: 0c677ccab1fe3b3875058d5690538d14
-  size: 23878979
-  hash: md5
-  path: vehicle_mobilenetv2_stage2.keras

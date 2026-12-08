@@ -1,0 +1,144 @@
+schema: '2.0'
+stages:
+  train:
+    cmd: .\venv\Scripts\python.exe scripts/train.py
+    deps:
+    - path: data/classification-dataset
+      hash: md5
+      md5: 7a42be1d79bbabbe8e6d2e3c76124789.dir
+      size: 506829145
+      nfiles: 4326
+    - path: scripts/train.py
+      hash: md5
+      md5: f207bdbada0262f02e442d311c8dc3fb
+      size: 7667
+    - path: src/config/schema.py
+      hash: md5
+      md5: 9c791d14b91f1e52e2b0928c053bc06b
+      size: 7716
+    - path: src/data/data_loader.py
+      hash: md5
+      md5: 6d6b259ed5147acf7534bc38942262f0
+      size: 3262
+    - path: src/data/preprocessor.py
+      hash: md5
+      md5: e3cc69ffbe79dede4258f26c9c6859e0
+      size: 4258
+    - path: src/models/architecture.py
+      hash: md5
+      md5: e1a0135f269f1b5288f58ac095077a30
+      size: 2541
+    - path: src/tracking/tracker.py
+      hash: md5
+      md5: bd9c82d486b383555920487862edf37c
+      size: 10170
+    - path: src/training/trainer.py
+      hash: md5
+      md5: 1f98aefebc6ec1da04d2954d7a6b5877
+      size: 8639
+    - path: src/utils/path_helpers.py
+      hash: md5
+      md5: b8c17fc4b781dcd1e397de411d3cbf1d
+      size: 1595
+    params:
+      configs/config.yaml:
+        classifier.num_classes: 5
+        data:
+          dataset_dir: data/classification-dataset
+          image_height: 224
+          image_width: 224
+          image_channels: 3
+          batch_size: 32
+          validation_split: 0.2
+        training:
+          stage1:
+            epochs: 10
+            learning_rate: 0.0001
+            early_stopping_patience: 5
+          stage2:
+            epochs: 20
+            learning_rate: 1e-05
+            unfreeze_last_n_layers: 30
+            early_stopping_patience: 5
+            reduce_lr_patience: 3
+            reduce_lr_factor: 0.3
+            reduce_lr_min: 1e-06
+          augmentations:
+            rotation_range: 20
+            width_shift_range: 0.15
+            height_shift_range: 0.15
+            shear_range: 0.15
+            zoom_range: 0.15
+            horizontal_flip: true
+            gaussian_noise_std: 0.02
+            cutout_mask_size: 50
+    outs:
+    - path: models/vehicle_classifier_best.keras
+      hash: md5
+      md5: 87dcb2ad2ca7a3312eb5a843bb5cceee
+      size: 23878978
+    - path: models/vehicle_mobilenetv2_stage2.keras
+      hash: md5
+      md5: 0c677ccab1fe3b3875058d5690538d14
+      size: 23878979
+  evaluate:
+    cmd: .\venv\Scripts\python.exe scripts/evaluate.py --model-path 
+      models/vehicle_classifier_best.keras --output-dir outputs/evaluation
+    deps:
+    - path: data/classification-dataset
+      hash: md5
+      md5: 7a42be1d79bbabbe8e6d2e3c76124789.dir
+      size: 506829145
+      nfiles: 4326
+    - path: models/vehicle_classifier_best.keras
+      hash: md5
+      md5: 87dcb2ad2ca7a3312eb5a843bb5cceee
+      size: 23878978
+    - path: scripts/evaluate.py
+      hash: md5
+      md5: a5c2882b8a540462ad371873f7e06442
+      size: 3094
+    - path: src/config/schema.py
+      hash: md5
+      md5: 9c791d14b91f1e52e2b0928c053bc06b
+      size: 7716
+    - path: src/data/data_loader.py
+      hash: md5
+      md5: 6d6b259ed5147acf7534bc38942262f0
+      size: 3262
+    - path: src/data/preprocessor.py
+      hash: md5
+      md5: e3cc69ffbe79dede4258f26c9c6859e0
+      size: 4258
+    - path: src/evaluation/evaluator.py
+      hash: md5
+      md5: cf7e50c62b8b6c15c6b7dd9d69246872
+      size: 7236
+    - path: src/utils/path_helpers.py
+      hash: md5
+      md5: b8c17fc4b781dcd1e397de411d3cbf1d
+      size: 1595
+    params:
+      configs/config.yaml:
+        classifier.class_names:
+        - Bus
+        - Car
+        - Three Wheeler
+        - Truck
+        - motorcycle
+        data:
+          dataset_dir: data/classification-dataset
+          image_height: 224
+          image_width: 224
+          image_channels: 3
+          batch_size: 32
+          validation_split: 0.2
+    outs:
+    - path: outputs/evaluation/confusion_matrix.png
+      hash: md5
+      md5: 94b4be0d715cd1aba89c113cebd3a1de
+      size: 109910
+    - path: outputs/evaluation/metrics.json
+      hash: md5
+      md5: b1542a698656bf2b68d817a9930a0c8e
+      size: 1633
