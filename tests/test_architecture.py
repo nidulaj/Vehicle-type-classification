@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import numpy as np
+import pytest
 import tensorflow as tf
 
 from src.models.architecture import (
@@ -69,9 +70,16 @@ def test_unfreeze_top_layers():
         assert layer.trainable is True, f"Layer {layer.name} should be trainable!"
 
 
+_BEST_MODEL_PATH = PROJECT_ROOT / "models" / "vehicle_classifier_best.keras"
+
+
+@pytest.mark.skipif(
+    not _BEST_MODEL_PATH.exists(),
+    reason="DVC-tracked model checkpoint not present (models/vehicle_classifier_best.keras)",
+)
 def test_existing_trained_model_loadable():
     # Verify the existing trained checkpoint matches the architecture and can be loaded
-    weights_path = PROJECT_ROOT / "models" / "vehicle_classifier_best.keras"
+    weights_path = _BEST_MODEL_PATH
     assert weights_path.exists(), f"Weights file missing: {weights_path}"
 
     loaded_model = tf.keras.models.load_model(str(weights_path), compile=False)
