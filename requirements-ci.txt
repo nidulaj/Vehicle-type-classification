@@ -5,7 +5,6 @@
 
 # Deep Learning & Computer Vision
 tensorflow==2.21.0
-ultralytics==8.4.62
 opencv-python==4.13.0.92
 
 # Numerical Computing

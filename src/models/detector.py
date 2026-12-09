@@ -7,7 +7,11 @@ filtering for vehicle classes, and clamping coordinates to frame boundaries.
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
-from ultralytics import YOLO
+
+try:
+    from ultralytics import YOLO
+except ImportError:
+    YOLO = None
 
 from src.utils.logger import get_logger
 from src.utils.path_helpers import resolve_path
@@ -46,6 +50,12 @@ class VehicleDetector:
 
         if not self.model_path.exists():
             raise FileNotFoundError(f"Detector model weights not found at: {self.model_path}")
+
+        if YOLO is None:
+            raise ImportError(
+                "The 'ultralytics' package is required to instantiate VehicleDetector. "
+                "Install it with: pip install ultralytics"
+            )
 
         logger.info(f"Loading YOLO detector from {self.model_path} (conf={self.conf})")
         self.model = YOLO(str(self.model_path))
