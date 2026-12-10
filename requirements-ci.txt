@@ -1,0 +1,30 @@
+# ==============================================================================
+# CI Test Dependencies (Cross-Platform / ubuntu-latest / Python 3.12)
+# Minimal direct dependencies required to run tests/ without datasets or weights
+# ==============================================================================
+
+# Deep Learning & Computer Vision
+tensorflow==2.21.0
+opencv-python==4.13.0.92
+
+# Numerical Computing
+numpy==2.4.6
+
+# Configuration & Validation
+pydantic==2.14.3
+PyYAML==6.0.3
+
+# Evaluation Metrics & Visualization
+scikit-learn==1.9.1
+matplotlib==3.10.9
+seaborn==0.13.2
+
+# Experiment Tracking (required by test_tracking.py and test_train_cli.py)
+mlflow==3.16.0
+
+# Test Runner
+pytest==9.2.0
+
+# DVC Cloud Storage Support (Tigris S3)
+dvc==3.67.1
+dvc-s3==3.3.0
