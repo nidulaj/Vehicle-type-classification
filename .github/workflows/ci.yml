@@ -35,5 +35,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-ci.txt
 
+      - name: Pull required model checkpoints from DVC (Tigris)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.TIGRIS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TIGRIS_SECRET_ACCESS_KEY }}
+        run: python -m dvc pull -r tigris models/vehicle_classifier_best.keras yolov8n.pt.dvc
+
       - name: Run automated test suite
         run: python -m pytest tests/ -v -p no:cacheprovider

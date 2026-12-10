@@ -26,4 +26,5 @@ mlflow==3.16.0
 pytest==9.2.0
 
 # DVC Cloud Storage Support (Tigris S3)
+dvc==3.67.1
 dvc-s3==3.3.0
