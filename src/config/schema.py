@@ -127,8 +127,10 @@ class TrackingConfig(BaseModel):
     experiment_name: str = Field(default="vehicle-type-classification", min_length=1)
     tracking_uri: str = Field(default="sqlite:///mlflow.db", min_length=1)
     log_models: bool = True
+    registered_model_name: str = Field(default="vehicle-classifier", min_length=1)
+    register_models: bool = False
 
-    @field_validator("experiment_name", "tracking_uri")
+    @field_validator("experiment_name", "tracking_uri", "registered_model_name")
     @classmethod
     def validate_non_empty(cls, v: str, info) -> str:
         if not isinstance(v, str) or not v.strip():

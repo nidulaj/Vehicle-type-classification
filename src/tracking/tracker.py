@@ -2,8 +2,14 @@
 
 import os
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+import posixpath
+from typing import Any, Dict, List, Optional, Union
 import mlflow
+from mlflow.exceptions import MlflowException
+from mlflow.protos.databricks_pb2 import ALREADY_EXISTS, NOT_FOUND, RESOURCE_ALREADY_EXISTS
+from mlflow.protos.databricks_pb2 import ErrorCode
+from mlflow.store.artifact.runs_artifact_repo import RunsArtifactRepository
+from mlflow.tracking import MlflowClient
 
 from src.config.schema import AppConfig, TrackingConfig, load_config
 from src.utils.logger import get_logger
@@ -272,3 +278,167 @@ class MLflowTracker:
 
         self.log_artifact(local_path=path, artifact_path=artifact_path)
         logger.info(f"Logged model checkpoint artifact: {path.name} -> {artifact_path}")
+
+    def _get_client(self) -> MlflowClient:
+        """Configure tracking URI and return an MlflowClient instance."""
+        os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
+        mlflow.set_tracking_uri(self.config.tracking_uri)
+        return MlflowClient(tracking_uri=self.config.tracking_uri)
+
+    def _resolve_model_name(self, model_name: Optional[str]) -> str:
+        """Resolve and validate the target registered model name."""
+        target = model_name if model_name is not None else self.config.registered_model_name
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("model_name must be a non-empty string.")
+        return target.strip()
+
+    def register_model(
+        self,
+        model_uri: str,
+        model_name: Optional[str] = None,
+        tags: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Any]:
+        """Register a logged model artifact URI into the MLflow Model Registry.
+
+        Args:
+            model_uri: MLflow artifact URI (e.g., 'runs:/<run_id>/model_checkpoint').
+            model_name: Registered model name. Defaults to config.registered_model_name.
+            tags: Optional metadata tags to attach to the new model version.
+
+        Returns:
+            Optional[ModelVersion]: Created model version if enabled, else None.
+        """
+        if not self.is_enabled:
+            logger.info("MLflow tracking is disabled. Skipping model registration.")
+            return None
+
+        if not isinstance(model_uri, str) or not model_uri.strip():
+            raise ValueError("model_uri must be a non-empty string.")
+
+        target_name = self._resolve_model_name(model_name)
+        uri = model_uri.strip()
+
+        client = self._get_client()
+        safe_tags = (
+            {k: str(v) if not isinstance(v, str) else v for k, v in tags.items()}
+            if tags
+            else None
+        )
+
+        if RunsArtifactRepository.is_runs_uri(uri):
+            run_id, artifact_path = RunsArtifactRepository.parse_runs_uri(uri)
+            clean_artifact_path = artifact_path.strip("/")
+            parent_dir = posixpath.dirname(clean_artifact_path)
+            existing_items = client.list_artifacts(run_id, path=parent_dir or None)
+            if not any(item.path == clean_artifact_path for item in existing_items):
+                raise MlflowException(
+                    f"Unable to find artifact '{clean_artifact_path}' under run '{run_id}'.",
+                    error_code=ErrorCode.Name(NOT_FOUND),
+                )
+
+            try:
+                client.create_registered_model(target_name)
+            except MlflowException as e:
+                if e.error_code not in (
+                    ErrorCode.Name(RESOURCE_ALREADY_EXISTS),
+                    ErrorCode.Name(ALREADY_EXISTS),
+                ):
+                    raise
+
+            source_uri = RunsArtifactRepository.get_underlying_uri(uri)
+            version = client.create_model_version(
+                name=target_name,
+                source=source_uri,
+                run_id=run_id,
+                tags=safe_tags,
+            )
+        else:
+            version = mlflow.register_model(
+                model_uri=uri,
+                name=target_name,
+                tags=safe_tags,
+            )
+
+        logger.info(f"Registered model '{target_name}' version {version.version} from {uri}")
+        return version
+
+    def set_model_alias(
+        self,
+        alias: str,
+        version: Union[int, str],
+        model_name: Optional[str] = None,
+    ) -> None:
+        """Assign a release alias (e.g., 'staging', 'production') to a model version.
+
+        Args:
+            alias: Alias name to set.
+            version: Target registered model version number.
+            model_name: Registered model name. Defaults to config.registered_model_name.
+        """
+        if not self.is_enabled:
+            logger.info("MLflow tracking is disabled. Skipping alias assignment.")
+            return
+
+        if not isinstance(alias, str) or not alias.strip():
+            raise ValueError("alias must be a non-empty string.")
+
+        version_str = str(version).strip()
+        if not version_str:
+            raise ValueError("version must be a non-empty string or integer.")
+
+        target_name = self._resolve_model_name(model_name)
+
+        client = self._get_client()
+        client.set_registered_model_alias(
+            name=target_name,
+            alias=alias.strip(),
+            version=version_str,
+        )
+        logger.info(f"Set alias '@{alias.strip()}' on '{target_name}' version {version_str}")
+
+    def get_model_by_alias(
+        self,
+        alias: str = "production",
+        model_name: Optional[str] = None,
+    ) -> Optional[Any]:
+        """Retrieve model version metadata associated with an alias.
+
+        Args:
+            alias: Alias name to look up (defaults to 'production').
+            model_name: Registered model name. Defaults to config.registered_model_name.
+
+        Returns:
+            Optional[ModelVersion]: Matching ModelVersion if enabled, else None.
+        """
+        if not self.is_enabled:
+            return None
+
+        if not isinstance(alias, str) or not alias.strip():
+            raise ValueError("alias must be a non-empty string.")
+
+        target_name = self._resolve_model_name(model_name)
+
+        client = self._get_client()
+        return client.get_model_version_by_alias(name=target_name, alias=alias.strip())
+
+    def list_model_versions(
+        self,
+        model_name: Optional[str] = None,
+    ) -> List[Any]:
+        """List all registered versions for a model, ordered by version number.
+
+        Args:
+            model_name: Registered model name. Defaults to config.registered_model_name.
+
+        Returns:
+            List[ModelVersion]: Registered model versions (empty list if disabled).
+        """
+        if not self.is_enabled:
+            return []
+
+        target_name = self._resolve_model_name(model_name)
+
+        client = self._get_client()
+        versions = list(client.search_model_versions(filter_string=f"name='{target_name}'"))
+        versions.sort(key=lambda mv: int(mv.version))
+        return versions
