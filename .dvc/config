@@ -1,1 +1,4 @@
-
+['remote "tigris"']
+    url = s3://vehicle-classification
+    endpointurl = https://t3.storage.dev
+    region = auto

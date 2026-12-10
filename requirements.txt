@@ -126,3 +126,6 @@ websocket-client==1.9.0
 wheel==0.47.0
 widgetsnbextension==4.0.15
 wrapt==2.2.1
+
+# DVC Cloud Storage Support (Tigris S3)
+dvc-s3==3.3.0
