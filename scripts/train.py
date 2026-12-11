@@ -79,6 +79,16 @@ def parse_args(args: Optional[List[str]] = None):
         default=None,
         help="Optional custom name for the MLflow run.",
     )
+    parser.add_argument(
+        "--register-model",
+        action="store_true",
+        help="Register the best trained checkpoint in the MLflow Model Registry (requires tracking enabled).",
+    )
+    parser.add_argument(
+        "--assign-staging-alias",
+        action="store_true",
+        help="Assign the 'staging' alias to the newly registered version (used with --register-model).",
+    )
     return parser.parse_args(args)
 
 
@@ -179,6 +189,34 @@ def main(argv: Optional[List[str]] = None) -> int:
             # Log best checkpoint as artifact if present on disk
             if trainer.best_checkpoint_path.exists():
                 tracker.log_model_checkpoint(trainer.best_checkpoint_path)
+
+            # Optionally register the best checkpoint if explicitly requested
+            if args.register_model:
+                if not config.tracking.log_models:
+                    raise RuntimeError(
+                        "Cannot register model when tracking.log_models is disabled in configuration."
+                    )
+                if not trainer.best_checkpoint_path.exists():
+                    raise FileNotFoundError(
+                        f"Cannot register model: best checkpoint not found at {trainer.best_checkpoint_path}"
+                    )
+
+                active_run_id = tracker.active_run.info.run_id
+                model_uri = f"runs:/{active_run_id}/model_checkpoint/{trainer.best_checkpoint_path.name}"
+                reg_tags = {
+                    "source": "train_cli",
+                    "run_id": active_run_id,
+                    "run_name": run_name,
+                    "model_architecture": "MobileNetV2",
+                    "checkpoint_file": trainer.best_checkpoint_path.name,
+                }
+                val_accs = h_s2.get("val_accuracy") or h_s1.get("val_accuracy")
+                if isinstance(val_accs, list) and val_accs:
+                    reg_tags["best_val_accuracy"] = f"{max(val_accs):.4f}"
+
+                model_version = tracker.register_model(model_uri=model_uri, tags=reg_tags)
+                if model_version is not None and args.assign_staging_alias:
+                    tracker.set_model_alias(alias="staging", version=model_version.version)
 
             tracker.end_run(status="FINISHED")
 

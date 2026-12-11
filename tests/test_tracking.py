@@ -263,3 +263,101 @@ def test_logging_without_active_run_raises_error(temp_tracking_config):
 
     with pytest.raises(RuntimeError):
         tracker.log_artifact("some_file.txt")
+
+
+def test_registry_disabled_behavior():
+    """Verify registry operations no-op safely when tracking is disabled."""
+    disabled_config = TrackingConfig(enabled=False)
+    tracker = MLflowTracker(config=disabled_config)
+
+    assert tracker.register_model("runs:/fake_id/model_checkpoint") is None
+    tracker.set_model_alias("production", 1)
+    assert tracker.get_model_by_alias("production") is None
+    assert tracker.list_model_versions() == []
+
+
+def test_register_model_and_list_versions(temp_tracking_config, tmp_path):
+    """Verify registering multiple model versions from run artifacts and listing them."""
+    tracker = MLflowTracker(config=temp_tracking_config)
+
+    dummy_model = tmp_path / "vehicle_classifier_best.keras"
+    dummy_model.write_text("dummy keras checkpoint v1", encoding="utf-8")
+
+    with tracker as active:
+        active.log_model_checkpoint(dummy_model, artifact_path="model_checkpoint")
+        run_id_1 = active.active_run.info.run_id
+
+    v1 = tracker.register_model(
+        model_uri=f"runs:/{run_id_1}/model_checkpoint/vehicle_classifier_best.keras",
+        tags={"val_accuracy": 0.949},
+    )
+    assert v1 is not None
+    assert str(v1.version) == "1"
+    assert v1.run_id == run_id_1
+    assert v1.tags.get("val_accuracy") == "0.949"
+
+    with tracker as active:
+        active.log_model_checkpoint(dummy_model, artifact_path="model_checkpoint")
+        run_id_2 = active.active_run.info.run_id
+
+    v2 = tracker.register_model(
+        model_uri=f"runs:/{run_id_2}/model_checkpoint/vehicle_classifier_best.keras",
+        tags={"val_accuracy": 0.955},
+    )
+    assert str(v2.version) == "2"
+
+    versions = tracker.list_model_versions()
+    assert [str(v.version) for v in versions] == ["1", "2"]
+    assert versions[0].run_id == run_id_1
+    assert versions[1].run_id == run_id_2
+
+
+def test_model_alias_management(temp_tracking_config, tmp_path):
+    """Verify setting, retrieving, and updating model aliases (staging/production)."""
+    tracker = MLflowTracker(config=temp_tracking_config)
+
+    dummy_model = tmp_path / "vehicle_classifier_best.keras"
+    dummy_model.write_text("dummy keras checkpoint", encoding="utf-8")
+
+    with tracker as active:
+        active.log_model_checkpoint(dummy_model, artifact_path="model_checkpoint")
+        run_id = active.active_run.info.run_id
+
+    model_uri = f"runs:/{run_id}/model_checkpoint/vehicle_classifier_best.keras"
+    v1 = tracker.register_model(model_uri=model_uri)
+    v2 = tracker.register_model(model_uri=model_uri)
+
+    # Set staging alias on v2 and production alias on v1
+    tracker.set_model_alias(alias="staging", version=v2.version)
+    tracker.set_model_alias(alias="production", version=v1.version)
+
+    staging_mv = tracker.get_model_by_alias("staging")
+    prod_mv = tracker.get_model_by_alias("production")
+    assert staging_mv is not None and str(staging_mv.version) == "2"
+    assert prod_mv is not None and str(prod_mv.version) == "1"
+
+    # Re-assign production alias explicitly to v2
+    tracker.set_model_alias(alias="production", version=v2.version)
+    updated_prod_mv = tracker.get_model_by_alias("production")
+    assert str(updated_prod_mv.version) == "2"
+
+
+def test_registry_validation_errors(temp_tracking_config):
+    """Verify registry methods reject empty inputs and propagate missing alias errors."""
+    tracker = MLflowTracker(config=temp_tracking_config)
+
+    with pytest.raises(ValueError):
+        tracker.register_model(model_uri="   ")
+
+    with pytest.raises(ValueError):
+        tracker.set_model_alias(alias="", version=1)
+
+    with pytest.raises(ValueError):
+        tracker.get_model_by_alias(alias="   ")
+
+    with pytest.raises(ValueError):
+        tracker.list_model_versions(model_name="   ")
+
+    # Looking up a non-existent alias should raise MlflowException (not swallow errors)
+    with pytest.raises(mlflow.exceptions.MlflowException):
+        tracker.get_model_by_alias(alias="production")

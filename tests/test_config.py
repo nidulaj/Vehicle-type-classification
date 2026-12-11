@@ -13,6 +13,8 @@ def test_default_tracking_config():
     assert cfg.experiment_name == "vehicle-type-classification"
     assert cfg.tracking_uri == "sqlite:///mlflow.db"
     assert cfg.log_models is True
+    assert cfg.registered_model_name == "vehicle-classifier"
+    assert cfg.register_models is False
 
 
 def test_explicit_tracking_config():
@@ -22,11 +24,15 @@ def test_explicit_tracking_config():
         experiment_name="custom-experiment",
         tracking_uri="file:./custom_mlruns",
         log_models=False,
+        registered_model_name="custom-vehicle-model",
+        register_models=True,
     )
     assert cfg.enabled is False
     assert cfg.experiment_name == "custom-experiment"
     assert cfg.tracking_uri == "file:./custom_mlruns"
     assert cfg.log_models is False
+    assert cfg.registered_model_name == "custom-vehicle-model"
+    assert cfg.register_models is True
 
 
 def test_invalid_tracking_config():
@@ -54,6 +60,17 @@ def test_invalid_tracking_config():
     # Invalid boolean for log_models
     with pytest.raises(ValidationError):
         TrackingConfig(log_models="invalid_bool")
+
+    # Empty or whitespace-only registered_model_name
+    with pytest.raises(ValidationError):
+        TrackingConfig(registered_model_name="")
+
+    with pytest.raises(ValidationError):
+        TrackingConfig(registered_model_name="   ")
+
+    # Invalid boolean for register_models
+    with pytest.raises(ValidationError):
+        TrackingConfig(register_models="invalid_bool")
 
 
 def test_backward_compatibility_when_tracking_absent():
@@ -96,6 +113,8 @@ def test_existing_load_config_integration():
     assert cfg.tracking.experiment_name == "vehicle-type-classification"
     assert cfg.tracking.tracking_uri == "sqlite:///mlflow.db"
     assert cfg.tracking.log_models is True
+    assert cfg.tracking.registered_model_name == "vehicle-classifier"
+    assert cfg.tracking.register_models is False
 
     # Check that other existing configurations are intact
     assert cfg.project.name == "vehicle-type-classification"

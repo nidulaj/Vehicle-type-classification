@@ -31,6 +31,8 @@ def test_parse_args_defaults_and_flags():
     assert args.dry_run is False
     assert args.no_tracking is False
     assert args.run_name is None
+    assert args.register_model is False
+    assert args.assign_staging_alias is False
 
     args_custom = parse_args([
         "--stage1-epochs", "3",
@@ -39,6 +41,8 @@ def test_parse_args_defaults_and_flags():
         "--dry-run",
         "--no-tracking",
         "--run-name", "my_custom_run",
+        "--register-model",
+        "--assign-staging-alias",
     ])
     assert args_custom.stage1_epochs == 3
     assert args_custom.stage2_epochs == 7
@@ -46,6 +50,8 @@ def test_parse_args_defaults_and_flags():
     assert args_custom.dry_run is True
     assert args_custom.no_tracking is True
     assert args_custom.run_name == "my_custom_run"
+    assert args_custom.register_model is True
+    assert args_custom.assign_staging_alias is True
 
 
 def test_extract_training_params():
@@ -181,6 +187,103 @@ def test_train_cli_failure_marks_run_failed(mock_trainer_cls, test_tracking_conf
 
         with pytest.raises(RuntimeError, match="Simulated OOM or training error"):
             main(["--run-name", "failing_run_test"])
+
+        mlflow.set_tracking_uri(test_tracking_config.tracking_uri)
+        exp = mlflow.get_experiment_by_name(test_tracking_config.experiment_name)
+        client = mlflow.tracking.MlflowClient()
+        runs = client.search_runs(experiment_ids=[exp.experiment_id])
+        assert len(runs) == 1
+        assert runs[0].info.status == "FAILED"
+
+
+@patch("scripts.train.VehicleTrainer")
+def test_train_cli_registration_disabled_by_default(mock_trainer_cls, test_tracking_config, tmp_path):
+    """Verify training without --register-model does not create any registered model."""
+    mock_trainer = MagicMock()
+    dummy_checkpoint = tmp_path / "vehicle_classifier_best.keras"
+    dummy_checkpoint.write_text("model_bytes", encoding="utf-8")
+    mock_trainer.best_checkpoint_path = dummy_checkpoint
+    mock_trainer.stage2_save_path = tmp_path / "vehicle_mobilenetv2_stage2.keras"
+    mock_trainer.class_weights = None
+    mock_trainer.train.return_value = {"history_stage1": {}, "history_stage2": {}}
+    mock_trainer_cls.return_value = mock_trainer
+
+    with patch("scripts.train.load_config") as mock_load_cfg:
+        mock_load_cfg.return_value = AppConfig(tracking=test_tracking_config)
+        exit_code = main(["--run-name", "no_reg_run"])
+
+        assert exit_code == 0
+        mlflow.set_tracking_uri(test_tracking_config.tracking_uri)
+        client = mlflow.tracking.MlflowClient()
+        assert client.search_registered_models() == []
+
+
+@patch("scripts.train.VehicleTrainer")
+def test_train_cli_explicit_registration_no_production_promotion(
+    mock_trainer_cls, test_tracking_config, tmp_path
+):
+    """Verify --register-model registers checkpoint with tags and optional staging alias, never production."""
+    mock_trainer = MagicMock()
+    dummy_checkpoint = tmp_path / "vehicle_classifier_best.keras"
+    dummy_checkpoint.write_text("model_bytes", encoding="utf-8")
+    mock_trainer.best_checkpoint_path = dummy_checkpoint
+    mock_trainer.stage2_save_path = tmp_path / "vehicle_mobilenetv2_stage2.keras"
+    mock_trainer.class_weights = {0: 1.0}
+    mock_trainer.train.return_value = {
+        "history_stage1": {"val_accuracy": [0.85]},
+        "history_stage2": {"val_accuracy": [0.91, 0.93]},
+    }
+    mock_trainer_cls.return_value = mock_trainer
+
+    with patch("scripts.train.load_config") as mock_load_cfg:
+        mock_load_cfg.return_value = AppConfig(tracking=test_tracking_config)
+
+        # 1. Explicit --register-model without --assign-staging-alias
+        assert main(["--run-name", "reg_v1", "--register-model"]) == 0
+
+        mlflow.set_tracking_uri(test_tracking_config.tracking_uri)
+        client = mlflow.tracking.MlflowClient()
+        reg_model = client.get_registered_model(test_tracking_config.registered_model_name)
+        assert reg_model.aliases == {}
+
+        versions = client.search_model_versions(
+            filter_string=f"name='{test_tracking_config.registered_model_name}'"
+        )
+        assert len(versions) == 1
+        v1 = versions[0]
+        assert str(v1.version) == "1"
+        assert v1.tags.get("source") == "train_cli"
+        assert v1.tags.get("run_name") == "reg_v1"
+        assert v1.tags.get("model_architecture") == "MobileNetV2"
+        assert v1.tags.get("best_val_accuracy") == "0.9300"
+
+        # 2. Explicit --register-model with --assign-staging-alias (still never production)
+        assert main(["--run-name", "reg_v2", "--register-model", "--assign-staging-alias"]) == 0
+
+        reg_model = client.get_registered_model(test_tracking_config.registered_model_name)
+        assert str(reg_model.aliases.get("staging")) == "2"
+        assert "production" not in reg_model.aliases
+
+
+@patch("scripts.train.VehicleTrainer")
+def test_train_cli_registration_failure_marks_run_failed(
+    mock_trainer_cls, test_tracking_config, tmp_path
+):
+    """Verify registration failure marks the MLflow run FAILED and propagates the error."""
+    mock_trainer = MagicMock()
+    dummy_checkpoint = tmp_path / "vehicle_classifier_best.keras"
+    dummy_checkpoint.write_text("model_bytes", encoding="utf-8")
+    mock_trainer.best_checkpoint_path = dummy_checkpoint
+    mock_trainer.stage2_save_path = tmp_path / "vehicle_mobilenetv2_stage2.keras"
+    mock_trainer.class_weights = None
+    mock_trainer.train.return_value = {"history_stage1": {}, "history_stage2": {}}
+    mock_trainer_cls.return_value = mock_trainer
+
+    with patch("scripts.train.load_config") as mock_load_cfg:
+        mock_load_cfg.return_value = AppConfig(tracking=test_tracking_config)
+        with patch("scripts.train.MLflowTracker.register_model", side_effect=RuntimeError("Registry unavailable")):
+            with pytest.raises(RuntimeError, match="Registry unavailable"):
+                main(["--run-name", "reg_fail_run", "--register-model"])
 
         mlflow.set_tracking_uri(test_tracking_config.tracking_uri)
         exp = mlflow.get_experiment_by_name(test_tracking_config.experiment_name)

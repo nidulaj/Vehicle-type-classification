@@ -93,4 +93,6 @@ tracking:
   experiment_name: "vehicle-type-classification"
   tracking_uri: "sqlite:///mlflow.db"
   log_models: true
+  registered_model_name: "vehicle-classifier"
+  register_models: false
 

@@ -254,6 +254,8 @@ python scripts/evaluate.py --model-path models/vehicle_classifier_best.keras --o
 - **Metrics Summary (`outputs/evaluation/metrics.json`):** Validation accuracy, precision, recall, and F1-score across all 5 classes.
 - **Confusion Matrix Plot (`outputs/evaluation/confusion_matrix.png`):** A high-resolution Seaborn heatmap showing true vs. predicted vehicle categories.
 
+For registering model versions and managing staging and production aliases, see the [MLflow Model Registry guide](docs/mlops/model_registry.md).
+
 ---
 
 ## 11. Inference
