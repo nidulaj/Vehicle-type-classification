@@ -22,6 +22,11 @@ seaborn==0.13.2
 # Experiment Tracking (required by test_tracking.py and test_train_cli.py)
 mlflow==3.16.0
 
+# API Serving and Test Client Dependencies
+fastapi==0.165.0
+python-multipart==0.0.34
+httpx==0.28.1
+
 # Test Runner
 pytest==9.2.0
 
